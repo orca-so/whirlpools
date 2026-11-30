@@ -40,6 +40,7 @@ import {
 import { fetchAllMaybeMint } from "@solana-program/token-2022";
 import { MEMO_PROGRAM_ADDRESS } from "@solana-program/memo";
 import assert from "assert";
+import { fetchSysvarClock } from "@solana/sysvars";
 import {
   executeWithCallback,
   packIntoTransactionSets,
@@ -204,7 +205,9 @@ export async function harvestPositionInstructions(
     getCurrentTransferFee(mintA, currentEpoch.epoch),
     getCurrentTransferFee(mintB, currentEpoch.epoch),
   );
-  const currentUnixTimestamp = BigInt(Math.floor(Date.now() / 1000));
+  // Reward growth is accrued on-chain against the cluster clock, so quote with the Clock
+  // sysvar rather than the local wall clock (which can differ, e.g. on test validators).
+  const { unixTimestamp: currentUnixTimestamp } = await fetchSysvarClock(rpc);
   const rewardsQuote = collectRewardsQuote(
     whirlpool.data,
     position.data,

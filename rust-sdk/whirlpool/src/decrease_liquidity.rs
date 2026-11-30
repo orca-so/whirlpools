@@ -18,13 +18,10 @@ use solana_instruction::Instruction;
 use solana_keypair::Keypair;
 use solana_pubkey::Pubkey;
 use spl_associated_token_account_interface::address::get_associated_token_address_with_program_id;
-use std::{
-    collections::HashSet,
-    error::Error,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{collections::HashSet, error::Error};
 
 use crate::{
+    account::get_unix_timestamp,
     token::{get_current_transfer_fee, prepare_token_accounts_instructions, TokenAccountStrategy},
     FUNDER, SLIPPAGE_TOLERANCE_BPS,
 };
@@ -525,7 +522,7 @@ pub async fn close_position_instructions(
         transfer_fee_b,
     )?;
 
-    let unix_timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    let unix_timestamp = get_unix_timestamp(rpc).await?;
     let rewards_quote = collect_rewards_quote(
         pool.clone().into(),
         position.clone().into(),

@@ -37,9 +37,10 @@ To use this as a standalone project outside the monorepo:
    ```json
    "@orca-so/whirlpools": "^{current version}"
    ```
-3. Remove the `CopyWebpackPlugin` block (and the `copy-webpack-plugin` dev dependency) from `next.config.mjs`. It copies the WebAssembly file from `../../../ts-sdk/core`, which only exists inside the monorepo.
-4. Run `npm install` or `yarn install`
-5. Start the development server with `npm run start` or `yarn start`
+3. In `tsconfig.json`, replace `"extends": "../../../tsconfig.json"` with your own `compilerOptions` (the root config only exists inside the monorepo).
+4. Remove the `CopyWebpackPlugin` block (and the `copy-webpack-plugin` dev dependency) from `next.config.mjs`. It copies the WebAssembly file from `../../../ts-sdk/core`, which only exists inside the monorepo.
+5. Run `npm install` or `yarn install`
+6. Start the development server with `npm run start` or `yarn start`
 
 ## WebAssembly Configuration
 

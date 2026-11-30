@@ -1,8 +1,4 @@
-use std::{
-    collections::HashSet,
-    error::Error,
-    time::{SystemTime, UNIX_EPOCH},
-};
+use std::{collections::HashSet, error::Error};
 
 use orca_whirlpools_client::{
     get_position_address, get_tick_array_address, FixedTickArray, Position, TickArray, Whirlpool,
@@ -24,6 +20,7 @@ use solana_pubkey::Pubkey;
 use spl_associated_token_account_interface::address::get_associated_token_address_with_program_id;
 
 use crate::{
+    account::get_unix_timestamp,
     token::{get_current_transfer_fee, prepare_token_accounts_instructions, TokenAccountStrategy},
     FUNDER,
 };
@@ -239,7 +236,7 @@ pub async fn harvest_position_instructions(
         transfer_fee_b,
     )?;
 
-    let unix_timestamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+    let unix_timestamp = get_unix_timestamp(rpc).await?;
     let rewards_quote = collect_rewards_quote(
         pool.clone().into(),
         position.clone().into(),
@@ -668,5 +665,142 @@ mod tests {
         )
         .await
         .unwrap();
+    }
+
+    #[rstest]
+    #[case(WhirlpoolDeployment::mainnet())]
+    #[case(WhirlpoolDeployment::mainnet_immutable())]
+    #[tokio::test]
+    #[serial]
+    async fn test_harvest_position_rewards_quote_uses_cluster_clock(
+        #[case] whirlpool_deployment: WhirlpoolDeployment,
+    ) {
+        use orca_whirlpools_client::{
+            get_token_badge_address, InitializeRewardV2, InitializeRewardV2InstructionArgs,
+            SetRewardEmissionsV2, SetRewardEmissionsV2InstructionArgs,
+        };
+        use solana_sysvar_id::SysvarId;
+        use spl_token_interface::{instruction::transfer, ID as TOKEN_PROGRAM_ID};
+
+        use crate::tests::{setup_ata_with_amount, setup_mint};
+
+        const EMISSIONS_PER_SECOND: u64 = 1_000;
+        const ELAPSED_SECONDS: i64 = 600;
+
+        let ctx = RpcContext::new();
+        let mint_1 = setup_mint(&ctx).await.unwrap();
+        let mint_2 = setup_mint(&ctx).await.unwrap();
+        let (mint_a, mint_b) = if mint_1 < mint_2 {
+            (mint_1, mint_2)
+        } else {
+            (mint_2, mint_1)
+        };
+        let reward_mint = setup_mint(&ctx).await.unwrap();
+        setup_ata_with_amount(&ctx, mint_a, 1_000_000_000)
+            .await
+            .unwrap();
+        setup_ata_with_amount(&ctx, mint_b, 1_000_000_000)
+            .await
+            .unwrap();
+        let reward_ata = setup_ata_with_amount(&ctx, reward_mint, 1_000_000_000)
+            .await
+            .unwrap();
+
+        let pool = setup_whirlpool(&ctx, mint_a, mint_b, 64, whirlpool_deployment)
+            .await
+            .unwrap();
+        let position_mint =
+            setup_position(&ctx, pool, Some((-128, 128)), None, whirlpool_deployment)
+                .await
+                .unwrap();
+        let increase = increase_liquidity_instructions(
+            &ctx.rpc,
+            position_mint,
+            IncreaseLiquidityParam {
+                token_max_a: 50_000,
+                token_max_b: 50_000,
+            },
+            IncreaseLiquidityConfig {
+                slippage_tolerance_bps: Some(100),
+                authority: Some(ctx.signer.pubkey()),
+                whirlpool_deployment: Some(whirlpool_deployment),
+            },
+        )
+        .await
+        .unwrap();
+        ctx.send_transaction_with_signers(increase.instructions, vec![])
+            .await
+            .unwrap();
+
+        // The test config uses the signer as reward emissions super authority,
+        // which a new pool inherits as its reward authority.
+        let reward_vault = ctx.get_next_keypair();
+        let mut initialize_reward = InitializeRewardV2 {
+            reward_authority: ctx.signer.pubkey(),
+            funder: ctx.signer.pubkey(),
+            whirlpool: pool,
+            reward_mint,
+            reward_token_badge: get_token_badge_address(&reward_mint, Some(whirlpool_deployment))
+                .unwrap()
+                .0,
+            reward_vault: reward_vault.pubkey(),
+            reward_token_program: TOKEN_PROGRAM_ID,
+            system_program: solana_system_interface::program::id(),
+            rent: solana_rent::Rent::id(),
+        }
+        .instruction(InitializeRewardV2InstructionArgs { reward_index: 0 });
+        initialize_reward.program_id = whirlpool_deployment.id();
+        ctx.send_transaction_with_signers(vec![initialize_reward], vec![reward_vault])
+            .await
+            .unwrap();
+        let fund_vault = transfer(
+            &TOKEN_PROGRAM_ID,
+            &reward_ata,
+            &reward_vault.pubkey(),
+            &ctx.signer.pubkey(),
+            &[],
+            EMISSIONS_PER_SECOND * 86_400 * 2,
+        )
+        .unwrap();
+        let mut set_emissions = SetRewardEmissionsV2 {
+            whirlpool: pool,
+            reward_authority: ctx.signer.pubkey(),
+            reward_vault: reward_vault.pubkey(),
+        }
+        .instruction(SetRewardEmissionsV2InstructionArgs {
+            reward_index: 0,
+            emissions_per_second_x64: (EMISSIONS_PER_SECOND as u128) << 64,
+        });
+        set_emissions.program_id = whirlpool_deployment.id();
+        ctx.send_transaction_with_signers(vec![fund_vault, set_emissions], vec![])
+            .await
+            .unwrap();
+
+        ctx.warp_clock(ELAPSED_SECONDS).await;
+
+        let harvest = harvest_position_instructions(
+            &ctx.rpc,
+            position_mint,
+            HarvestPositionConfig {
+                authority: Some(ctx.signer.pubkey()),
+                whirlpool_deployment: Some(whirlpool_deployment),
+            },
+        )
+        .await
+        .unwrap();
+        let quoted = harvest.rewards_quote.rewards[0].rewards_owed;
+        // The position holds all in-range liquidity, so it earns (almost) all emissions.
+        assert!(quoted > 0);
+        assert!(quoted <= EMISSIONS_PER_SECOND * ELAPSED_SECONDS as u64);
+
+        let before = get_token_balance(&ctx.rpc, reward_ata).await.unwrap();
+        ctx.send_transaction_with_signers(
+            harvest.instructions,
+            harvest.additional_signers.iter().collect(),
+        )
+        .await
+        .unwrap();
+        let after = get_token_balance(&ctx.rpc, reward_ata).await.unwrap();
+        assert_eq!(after - before, quoted);
     }
 }

@@ -2,6 +2,7 @@ use serde::Deserialize;
 use serde_json::from_value;
 use solana_account_decoder::UiAccountData;
 use solana_client::{nonblocking::rpc_client::RpcClient, rpc_request::TokenAccountsFilter};
+use solana_clock::Clock;
 use solana_pubkey::Pubkey;
 use solana_rent::Rent;
 use solana_sysvar_id::SysvarId;
@@ -88,4 +89,14 @@ pub(crate) async fn get_rent(rpc: &RpcClient) -> Result<Rent, Box<dyn Error>> {
     let rent = rpc.get_account(&Rent::id()).await?;
     let rent: Rent = bincode::deserialize(&rent.data)?;
     Ok(rent)
+}
+
+/// Returns the cluster's current unix timestamp from the Clock sysvar.
+///
+/// Rewards accrue on-chain against this clock, so quotes should use it rather than the
+/// local system time (which can differ, e.g. on test validators or with a skewed local clock).
+pub(crate) async fn get_unix_timestamp(rpc: &RpcClient) -> Result<u64, Box<dyn Error>> {
+    let clock = rpc.get_account(&Clock::id()).await?;
+    let clock: Clock = bincode::deserialize(&clock.data)?;
+    Ok(u64::try_from(clock.unix_timestamp)?)
 }

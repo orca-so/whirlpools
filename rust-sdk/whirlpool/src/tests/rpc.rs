@@ -48,6 +48,7 @@ lazy_static::lazy_static! {
 pub struct RpcContext {
     pub rpc: RpcClient,
     pub signer: Keypair,
+    svm: Arc<Mutex<LiteSVM>>,
     keypairs: Vec<Keypair>,
     keypair_index: AtomicUsize,
 }
@@ -110,7 +111,10 @@ impl RpcContext {
         }
 
         let svm = Arc::new(Mutex::new(svm));
-        let rpc = RpcClient::new_sender(MockRpcSender { svm }, RpcClientConfig::default());
+        let rpc = RpcClient::new_sender(
+            MockRpcSender { svm: svm.clone() },
+            RpcClientConfig::default(),
+        );
 
         let mut keypairs = (0..100).map(|_| Keypair::new()).collect::<Vec<_>>();
         keypairs.sort_by_key(|x| x.pubkey());
@@ -118,9 +122,18 @@ impl RpcContext {
         Self {
             rpc,
             signer,
+            svm,
             keypairs,
             keypair_index: AtomicUsize::new(0),
         }
+    }
+
+    /// Moves the cluster clock (Clock sysvar `unix_timestamp`) forward by `seconds`.
+    pub async fn warp_clock(&self, seconds: i64) {
+        let mut svm = self.svm.lock().await;
+        let mut clock = svm.get_sysvar::<Clock>();
+        clock.unix_timestamp += seconds;
+        svm.set_sysvar::<Clock>(&clock);
     }
 
     pub fn get_next_keypair(&self) -> &Keypair {

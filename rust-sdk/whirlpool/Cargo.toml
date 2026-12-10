@@ -17,6 +17,7 @@ default = []
 [dependencies]
 solana-client = { version = "^3" }
 solana-rent = { version = "^3" }
+solana-clock = { version = "^3", features = ["serde", "sysvar"] }
 solana-sysvar-id = { version = "^3" }
 solana-account-decoder = { version = "^3" }
 solana-program-pack = { version = "^3" }
@@ -49,7 +50,6 @@ serial_test = { version = "^3.1" }
 litesvm = { version = "^0.8" }
 litesvm-token = "0.8.1"
 solana-version = { version = "^3" }
-solana-clock = { version = "^3" }
 solana-sysvar = { version = "^3" }
 agave-feature-set = { version = "^3.0" }
 async-trait = { version = "^0.1" }

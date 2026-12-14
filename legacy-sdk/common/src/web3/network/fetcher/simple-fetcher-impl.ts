@@ -18,6 +18,9 @@ export type RetentionPolicy<T> = ReadonlyMap<ParsableEntity<T>, number>;
  */
 export type SimpleAccountFetchOptions = {
   // Accepted maxAge in milliseconds for a cache entry hit for this account request.
+  // A maxAge of 0 always fetches a fresh value.
+  // Fast test environments can update account state and fetch it again within
+  // the same millisecond, so a cache entry with a measured age of 0 can be stale.
   maxAge?: number;
   // Timeout in seconds before the RPC call is considered failed.
   timeoutInSeconds?: number;
@@ -53,7 +56,7 @@ export class SimpleAccountFetcher<
     const elapsed = !!cached
       ? now - (cached?.fetchedAt ?? 0)
       : Number.NEGATIVE_INFINITY;
-    const expired = elapsed > maxAge;
+    const expired = maxAge === 0 || elapsed > maxAge;
 
     if (!!cached && !expired) {
       return cached.value as U | null;
@@ -161,7 +164,7 @@ export class SimpleAccountFetcher<
       const elapsed = !!cached
         ? now - (cached?.fetchedAt ?? 0)
         : Number.NEGATIVE_INFINITY;
-      const expired = elapsed > maxAge;
+      const expired = maxAge === 0 || elapsed > maxAge;
       return !cached || expired;
     });
 

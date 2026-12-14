@@ -6,14 +6,14 @@ Orca Whirlpools is an open-source concentrated liquidity AMM contract on the Sol
 
 The Orca Whirlpools SDK provides a comprehensive set of tools to interact with the Whirlpools program on Solana and Eclipse.
 
-> **Note:** This SDK uses Solana Web3.js SDK v2. It is not compatible with the widely used v1.x.x version.
+> **Note:** This SDK uses Solana Kit (`@solana/kit` v5, the successor of Web3.js v2). It is not compatible with the widely used `@solana/web3.js` v1.x.x version.
 
 ## Installation
 
 To install the SDK, use the following command:
 
 ```sh
-npm install @orca-so/whirlpools @solana/kit@2
+npm install @orca-so/whirlpools @solana/kit@5
 ```
 
 ## Basic Usage
@@ -55,9 +55,10 @@ After selecting a deployment, you can perform a swap. Here is an example of how 
 
 ```tsx
 import { swapInstructions, WhirlpoolDeployment } from "@orca-so/whirlpools";
+import { address } from "@solana/kit";
 
-const poolAddress = "POOL_ADDRESS";
-const mintAddress = "TOKEN_MINT";
+const poolAddress = address("POOL_ADDRESS");
+const mintAddress = address("TOKEN_MINT");
 const amount = 1_000_000n;
 
 const { instructions, quote } = await swapInstructions(
@@ -79,7 +80,7 @@ const { instructions, quote } = await swapInstructions(
 
 ```tsx
 import { swapInstructions, WhirlpoolDeployment } from "@orca-so/whirlpools";
-import { generateKeyPairSigner, createSolanaRpc, devnet, lamports } from "@solana/kit";
+import { address, createSolanaRpc, devnet, lamports } from "@solana/kit";
 
 const devnetRpc = createSolanaRpc(devnet("https://api.devnet.solana.com"));
 const wallet = loadWallet();
@@ -89,11 +90,11 @@ await devnetRpc.requestAirdrop(wallet.address, lamports(1000000000n)).send();
  * -------------------------
  * SOL/devUSDC Whirlpool: 3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt
  * SOL Token Address: So11111111111111111111111111111111111111112
- * devUSDC Token Address: 3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt
+ * devUSDC Token Address: BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k
  */
 
-const poolAddress = "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt";
-const mintAddress = "So11111111111111111111111111111111111111112";
+const poolAddress = address("3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt");
+const mintAddress = address("So11111111111111111111111111111111111111112");
 const amount = 1_000_000n; // 0.001 WSOL (SOL has 9 decimals)
 
 const { instructions, quote } = await swapInstructions(
@@ -133,6 +134,15 @@ await setRpc("https://api.devnet.solana.com");
 You can also optionally set up the prioritization fees and jito tip settings according to your needs.
 
 ```tsx
+import {
+  setPriorityFeeSetting,
+  setJitoTipSetting,
+  setComputeUnitMarginMultiplier,
+  setPriorityFeePercentile,
+  setJitoFeePercentile,
+  setJitoBlockEngineUrl,
+} from "@orca-so/whirlpools";
+
 // Set priority fee settings
 setPriorityFeeSetting({
   type: "dynamic",
@@ -181,15 +191,17 @@ console.log(`Pool created at ${poolAddress} in tx ${signature}`);
 import {
   openFullRangePosition,
   openConcentratedPosition,
+  increasePosLiquidity,
 } from "@orca-so/whirlpools";
 import { address } from "@solana/kit";
 
 // Add full range liquidity to a splash pool
-const { positionAddress, callback: fullRangeCallback } =
+const { positionMint, callback: fullRangeCallback } =
   await openFullRangePosition(
     address("POOL_ADDRESS"), // The pool address
     {
-      tokenA: BigInt(1_000_000), // Amount of token A to add (in native units)
+      tokenMaxA: 1_000_000n, // Maximum amount of token A to add (in native units)
+      tokenMaxB: 1_000_000n, // Maximum amount of token B to add (in native units)
     },
     { slippageToleranceBps: 50 }, // Optional: Slippage tolerance in basis points (0.5%)
   );
@@ -197,15 +209,16 @@ const { positionAddress, callback: fullRangeCallback } =
 // Execute the transaction
 const fullRangeSig = await fullRangeCallback();
 console.log(
-  `Full range position created at ${positionAddress} in tx ${fullRangeSig}`,
+  `Full range position created with mint ${positionMint} in tx ${fullRangeSig}`,
 );
 
 // Add concentrated liquidity to a whirlpool
-const { positionAddress: concPosAddress, callback: concCallback } =
+const { positionMint: concPosMint, callback: concCallback } =
   await openConcentratedPosition(
     address("POOL_ADDRESS"), // The pool address
     {
-      tokenA: BigInt(1_000_000), // Amount of token A to add (in native units)
+      tokenMaxA: 1_000_000n, // Maximum amount of token A to add (in native units)
+      tokenMaxB: 1_000_000n, // Maximum amount of token B to add (in native units)
     },
     19.5, // Lower price bound
     20.5, // Upper price bound
@@ -215,31 +228,30 @@ const { positionAddress: concPosAddress, callback: concCallback } =
 // Execute the transaction
 const concSig = await concCallback();
 console.log(
-  `Concentrated position created at ${concPosAddress} in tx ${concSig}`,
+  `Concentrated position created with mint ${concPosMint} in tx ${concSig}`,
 );
 
 // Increase liquidity in an existing position
-const { callback: increaseLiqCallback, quote } = await increasePosLiquidity(
-  address("POSITION_ADDRESS"), // The position address
+const { callback: increaseLiqCallback } = await increasePosLiquidity(
+  address("POSITION_MINT_ADDRESS"), // The position mint address
   {
-    tokenA: BigInt(1_000_000), // Amount of token A to add (in native units)
+    tokenMaxA: 1_000_000n, // Maximum amount of token A to add (in native units)
+    tokenMaxB: 1_000_000n, // Maximum amount of token B to add (in native units)
   },
   { slippageToleranceBps: 50 }, // Optional: Slippage tolerance in basis points (0.5%)
 );
 
-//optionally check quote
-if (quote.tokenMaxB < 1_000_000n) {
-  // Check if max token B amount is acceptable
-  const increaseLiqSig = await increaseLiqCallback();
-  console.log(`Added liquidity in tx ${increaseLiqSig}`);
-} else {
-  console.log(`Required token B amount ${quote.tokenMaxB} is too high`);
-}
+// Execute the transaction
+const increaseLiqSig = await increaseLiqCallback();
+console.log(`Added liquidity in tx ${increaseLiqSig}`);
 ```
 
 ### 3. Harvest rewards from all positions
 
 ```tsx
+import { harvestAllPositionFees, harvestPosition } from "@orca-so/whirlpools";
+import { address } from "@solana/kit";
+
 // Harvest fees and rewards from all positions owned by the wallet
 const signatures = await harvestAllPositionFees();
 console.log(`Harvested all positions in ${signatures.length} transactions`);
@@ -250,7 +262,7 @@ const {
   feesQuote,
   rewardsQuote,
 } = await harvestPosition(
-  address("POSITION_ADDRESS"), // The position address
+  address("POSITION_MINT_ADDRESS"), // The position mint address
 );
 
 // Check quotes

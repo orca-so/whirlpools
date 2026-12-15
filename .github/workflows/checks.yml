@@ -15,7 +15,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
       - name: Build Solana program
-        run: docker compose --profile build-program up
+        run: docker compose --profile build-program up --abort-on-container-failure
       - name: Upload Solana program artifacts
         uses: actions/upload-artifact@v7
         with:

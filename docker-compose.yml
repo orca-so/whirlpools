@@ -32,9 +32,14 @@ services:
       - whirlpools_sbf_target:/tmp/whirlpools-sbf-target
 
   build-idl:
-    # Anchor 0.32.3 publishes an x86_64 Linux binary, so this service is amd64.
-    # CI's build-program job uploads target/idl and target/types from this profile.
-    image: rust:1.86.0
+    # The Anchor 0.32.3 release binary needs glibc 2.39. rust:1.86 is Debian
+    # bookworm (glibc 2.36), so this uses the same trixie-based image as the
+    # program build. Its Cargo registry is separate: sharing one with the
+    # parallel sbf build races on crate unpack.
+    # build-packages includes this service because build-legacy-sdk depends on
+    # it. A depends_on target that is absent from the active profile is an
+    # invalid compose project.
+    image: solanafoundation/solana-verifiable-build:4.3.0
     platform: linux/amd64
     working_dir: /usr/src/whirlpools
     command: |
@@ -42,11 +47,11 @@ services:
         && curl -fsSL -o /tmp/anchor https://github.com/coral-xyz/anchor/releases/download/v0.32.3/anchor-0.32.3-x86_64-unknown-linux-gnu \
         && chmod +x /tmp/anchor \
         && /tmp/anchor idl build -p whirlpool -o /usr/src/whirlpools/target/idl/whirlpool.json -t /usr/src/whirlpools/target/types/whirlpool.ts -- --target-dir /tmp/whirlpools-idl-target'
-    profiles: [build-program, build]
+    profiles: [build-program, build, build-packages]
     volumes:
       - ./:/usr/src/whirlpools
-      - whirlpools_cargo_registry:/usr/local/cargo/registry
-      - whirlpools_cargo_git:/usr/local/cargo/git
+      - whirlpools_idl_cargo_registry:/usr/local/cargo/registry
+      - whirlpools_idl_cargo_git:/usr/local/cargo/git
       - whirlpools_idl_target:/tmp/whirlpools-idl-target
 
   yarn-install:
@@ -370,4 +375,6 @@ volumes:
   whirlpools_cargo_registry:
   whirlpools_cargo_git:
   whirlpools_sbf_target:
+  whirlpools_idl_cargo_registry:
+  whirlpools_idl_cargo_git:
   whirlpools_idl_target:

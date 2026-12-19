@@ -189,6 +189,7 @@ export async function resolveOrCreateATAs(
         payer,
         undefined, // use default
         wrappedSolAccountCreateMethod,
+        allowPDAOwnerAddress,
       );
   }
 

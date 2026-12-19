@@ -47,6 +47,7 @@ export class TokenUtil {
    * @param payer - PublicKey for the payer that would fund the temporary WSOL accounts. (must sign the txn)
    * @param unwrapDestination - PublicKey for the receiver that would receive the unwrapped SOL including rent.
    * @param createAccountMethod - How to create the temporary WSOL account.
+   * @param allowPDAOwnerAddress - Optional. Allow PDA or off-curve owner address when createAccountMethod is "ata".
    * @returns
    */
   public static createWrappedNativeAccountInstruction(
@@ -56,6 +57,7 @@ export class TokenUtil {
     payer?: PublicKey,
     unwrapDestination?: PublicKey,
     createAccountMethod: WrappedSolAccountCreateMethod = "keypair",
+    allowPDAOwnerAddress: boolean = false,
   ): ResolvedTokenAddressInstruction {
     const payerKey = payer ?? owner;
     const unwrapDestinationKey = unwrapDestination ?? owner;
@@ -68,6 +70,7 @@ export class TokenUtil {
           rentExemptLamports,
           payerKey,
           unwrapDestinationKey,
+          allowPDAOwnerAddress,
         );
       case "keypair":
         return createWrappedNativeAccountInstructionWithKeypair(
@@ -189,8 +192,13 @@ function createWrappedNativeAccountInstructionWithATA(
   _rentExemptLamports: number,
   payerKey: PublicKey,
   unwrapDestinationKey: PublicKey,
+  allowPDAOwnerAddress: boolean = false,
 ): ResolvedTokenAddressInstruction {
-  const tempAccount = getAssociatedTokenAddressSync(NATIVE_MINT, owner);
+  const tempAccount = getAssociatedTokenAddressSync(
+    NATIVE_MINT,
+    owner,
+    allowPDAOwnerAddress,
+  );
 
   const instructions: TransactionInstruction[] = [
     createAssociatedTokenAccountIdempotentInstruction(

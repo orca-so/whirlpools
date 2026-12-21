@@ -1,10 +1,10 @@
 import { PACKET_DATA_SIZE } from "@solana/web3.js";
 
-// The hard-coded limit of a transaction size in bytes
-export const TX_SIZE_LIMIT = PACKET_DATA_SIZE; // 1232
+/** Maximum signed wire size in bytes for legacy and V0 transactions. */
+export const TX_SIZE_LIMIT = PACKET_DATA_SIZE;
 
-// The hard-coded limit of an encoded transaction size in bytes
-export const TX_BASE64_ENCODED_SIZE_LIMIT = Math.ceil(TX_SIZE_LIMIT / 3) * 4; // 1644
+/** Maximum length of the same packet in padded base64 characters. */
+export const TX_BASE64_ENCODED_SIZE_LIMIT = Math.ceil(TX_SIZE_LIMIT / 3) * 4;
 
 // A dummy blockhash to use for measuring transaction sizes
 export const MEASUREMENT_BLOCKHASH = {

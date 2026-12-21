@@ -5,6 +5,7 @@ import {
   isVersionedTransaction,
   MEASUREMENT_BLOCKHASH,
   TransactionBuilder,
+  TX_SIZE_LIMIT,
 } from "../../../src/web3";
 import { createTestContext } from "../../test-context";
 
@@ -55,6 +56,33 @@ describe("transactions-builder", () => {
       const size = builder.txnSize();
       expect(size).toEqual(0);
     });
+
+    const fixedBudget = {
+      type: "fixed",
+      priorityFeeLamports: 1000,
+      computeBudgetLimit: 200_000,
+    } as const;
+
+    for (const version of ["legacy", 0] as const) {
+      it(`${version}: measures the same budget override as build`, async () => {
+        const builder = buildTransactionBuilder(1, version);
+        const options = { computeBudgetOption: fixedBudget };
+        const { transaction } = await builder.build(options);
+        const serialized = isVersionedTransaction(transaction)
+          ? transaction.serialize()
+          : transaction.serialize({ requireAllSignatures: false });
+        expect(builder.txnSize(options)).toEqual(serialized.length);
+        expect(builder.txnSize()).toBeLessThan(serialized.length);
+      });
+
+      it(`${version}: catches a packet overflow caused by budget instructions`, () => {
+        const builder = buildTransactionBuilder(21, version);
+        expect(builder.txnSize()).toBeLessThanOrEqual(TX_SIZE_LIMIT);
+        expect(() => builder.txnSize({ computeBudgetOption: fixedBudget })).toThrow(
+          /Unable to measure transaction size/,
+        );
+      });
+    }
 
     it("legacy: size < PACKET_DATA_SIZE", async () => {
       const builder = buildTransactionBuilder(15, "legacy");

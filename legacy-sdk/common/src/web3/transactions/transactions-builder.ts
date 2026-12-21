@@ -10,7 +10,6 @@ import type {
 } from "@solana/web3.js";
 import {
   ComputeBudgetProgram,
-  PACKET_DATA_SIZE,
   SystemProgram,
   Transaction,
   TransactionMessage,
@@ -28,7 +27,7 @@ import {
   getPriorityFeeInLamports,
   setLoadedAccountsDataSizeLimitInstruction,
 } from "./compute-budget";
-import { MEASUREMENT_BLOCKHASH } from "./constants";
+import { MEASUREMENT_BLOCKHASH, TX_SIZE_LIMIT } from "./constants";
 import type { Instruction, TransactionPayload } from "./types";
 import { getJitoTipAddress } from "./jito-tip";
 
@@ -224,19 +223,18 @@ export class TransactionBuilder {
 
   /**
    * Returns the size of the current transaction in bytes. Measurement method can differ based on the maxSupportedTransactionVersion.
+   * Automatic compute budgets use placeholder instructions until build resolves the fee.
    * @param userOptions - Options to override the default build options
    * @returns the size of the current transaction in bytes.
    * @throws error if there is an error measuring the transaction size.
    *         This can happen if the transaction is too large, or if the transaction contains too many keys to be serialized.
    */
   txnSize(userOptions?: Partial<BuildOptions>): number {
+    const options = { ...this.opts.defaultBuildOption, ...userOptions };
     const finalOptions: SyncBuildOptions = {
-      ...this.opts.defaultBuildOption,
-      ...userOptions,
+      ...options,
       latestBlockhash: MEASUREMENT_BLOCKHASH,
-      computeBudgetOption: this.opts.defaultBuildOption.computeBudgetOption ?? {
-        type: "none",
-      },
+      computeBudgetOption: options.computeBudgetOption ?? { type: "none" },
     };
     if (this.isEmpty()) {
       return 0;
@@ -583,9 +581,7 @@ function measureLegacyTx(tx: Transaction): number {
   }
 
   try {
-    // (Legacy)Transaction.serialize ensures that the size of successfully serialized data
-    // is less than or equal to PACKET_DATA_SIZE(1232).
-    // https://github.com/solana-labs/solana-web3.js/blob/77f78a8/packages/library-legacy/src/transaction/legacy.ts#L806
+    // Legacy serialization enforces the packet limit itself.
     const serialized = tx.serialize({ requireAllSignatures: false });
     return serialized.length;
   } catch {
@@ -605,15 +601,9 @@ function measureV0Tx(tx: VersionedTransaction): number {
     );
   }
 
-  // VersionedTransaction.serialize does NOT ensures that the size of successfully serialized data is
-  // less than or equal to PACKET_DATA_SIZE(1232).
-  // https://github.com/solana-labs/solana-web3.js/blob/77f78a8/packages/library-legacy/src/transaction/versioned.ts#L65
-  //
-  // BufferLayout.encode throws an error for writes that exceed the buffer size,
-  // so obviously large transactions will throws an error.
-  // However, depending on the size of the signature and message body, a size between 1233 - 2048 may be returned
-  // as a successful result, so we need to check it here.
-  if (serialized.length > PACKET_DATA_SIZE) {
+  // V0 serialization can succeed even when the signed wire payload exceeds
+  // the packet limit. Check the same byte limit exposed to batch builders.
+  if (serialized.length > TX_SIZE_LIMIT) {
     throw new Error(
       "Unable to measure transaction size. Transaction too large.",
     );

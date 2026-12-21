@@ -230,6 +230,7 @@ services:
       && corepack enable && corepack prepare yarn@4.13.0 --activate
       && cp legacy-sdk/whirlpool/tests/external_program/token_2022.20250510.so target/deploy/
       && cp legacy-sdk/whirlpool/tests/external_program/whirlpool_immutable.so target/deploy/
+      && yarn vitest run --globals legacy-sdk/common/tests/web3/transactions
       && yarn workspace @orca-so/whirlpools-client test
       && yarn workspace @orca-so/whirlpools-core test
       && yarn workspace @orca-so/whirlpools test"

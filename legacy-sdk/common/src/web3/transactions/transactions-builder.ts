@@ -185,6 +185,15 @@ export class TransactionBuilder {
   }
 
   /**
+   * Returns the additional signers added to this builder.
+   *
+   * The returned array is a snapshot. Mutating it does not change this builder.
+   */
+  getSigners(): Signer[] {
+    return [...this.signers];
+  }
+
+  /**
    * Checks whether this builder contains any instructions.
    * @returns Whether this builder contains any instructions.
    */
